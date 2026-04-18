@@ -11,30 +11,51 @@
   - `password_env`: Optional environment variable name containing the Redis password.
   - `analysis_mode`: Derived value: `full` by default or `sampled` when `sample_size` is provided.
   - `throttle_mode`: `speed limited` or `full throttled`.
+  - `batch_size`: Derived value: `100` in `speed limited` mode; unrestricted in `full throttled` mode.
+  - `batch_sleep_ms`: Derived value: `10` in `speed limited` mode; `0` in `full throttled` mode.
   - `db_selector`: Optional selector string accepted through `--db` or `--db-range`.
   - `selected_db_indexes`: Resolved ordered list of Redis database indexes after validation.
   - `sample_size`: Optional positive integer that activates sampled mode when provided.
   - `output_format`: `markdown` or `json`.
   - `output_path`: Optional file path; absent means stdout.
+  - `runtime_script_path`: Fixed production runtime path: `scripts/redis-memory-report.sh`.
 - Validation rules:
   - `instance_label` is optional.
   - `analysis_mode` is `sampled` only when `sample_size` is explicitly provided.
   - `throttle_mode` defaults to `speed limited`; `full throttled` is used only when `--full-throttle` is explicitly requested.
+  - `batch_size=100` and `batch_sleep_ms=10` only when `throttle_mode=speed limited`.
   - `db_selector` may describe one database, a continuous range, or a comma-separated non-contiguous set.
   - `selected_db_indexes` must contain at least one visible database or the request fails.
   - `sample_size` must be a positive integer when provided.
+  - `sample_size` is authoritative for sampled mode and is not replaced by a derived threshold.
+  - `runtime_script_path` is the only production runtime entrypoint.
 
 ## RedisCliCapability
 
 - Purpose: Records whether the execution environment can safely run the collection.
 - Fields:
+  - `shell_path`: Resolved path to `bash`.
   - `binary_path`: Resolved path to `redis-cli`.
   - `version_string`: Raw version text from `redis-cli --version`.
   - `minimum_supported_version`: `4.0.0`.
+  - `required_utilities`: Ordered list `sed`, `mktemp`, `sort`, `timeout`, `cut`, `tail`.
+  - `missing_tools`: Ordered list of required tools not found in `PATH`.
   - `supported`: Boolean flag.
   - `error_message`: Populated when the binary is missing or too old.
 - Validation rules:
+  - `missing_tools` must be empty before any Redis collection starts.
   - `supported` must be true before any Redis collection starts.
+
+## RuntimeDependencyProfile
+
+- Purpose: Describes the allowed production dependency surface.
+- Fields:
+  - `shell`: Fixed to `bash`.
+  - `redis_cli_required`: Boolean flag for `redis-cli`.
+  - `linux_utilities`: Ordered set `sed`, `mktemp`, `sort`, `timeout`, `cut`, `tail`.
+  - `nonessential_external_tools`: Must remain empty for production.
+- Validation rules:
+  - `nonessential_external_tools` must be empty in production.
 
 ## DatabaseMemorySnapshot
 
@@ -46,6 +67,7 @@
   - `memory_human`: Human-readable value in `B`, `KB`, `MB`, or `GB`.
   - `analysis_mode`: `full` or `sampled`.
   - `throttle_mode`: `speed limited` or `full throttled`.
+  - `sample_size`: Authoritative sample threshold used for sampled estimation; empty in full mode.
   - `error_reason`: Explanation when the database could not be measured successfully.
 - Validation rules:
   - `memory_bytes` must be numeric when a database was successfully measured or estimated.
@@ -61,6 +83,9 @@
   - `sampled`: Boolean flag for the whole report.
   - `sample_size`: Report-level sample size when `analysis_mode=sampled`; otherwise empty.
   - `throttle_mode`: `speed limited` or `full throttled`.
+  - `batch_size`: Report-level batch size policy for the execution.
+  - `batch_sleep_ms`: Report-level sleep policy for the execution.
+  - `runtime_script_path`: Path of the single production script that generated the report.
   - `databases_inspected`: Ordered list of Redis database indexes that were actually analyzed.
   - `output_format`: `markdown` or `json`.
   - `snapshots`: Ordered list of `DatabaseMemorySnapshot` entries.
@@ -70,6 +95,8 @@
 - Validation rules:
   - `snapshots` must include every visible database selected by the final request scope.
   - `sampled=true` if and only if `analysis_mode=sampled`.
+  - `batch_size=100` and `batch_sleep_ms=10` if and only if `throttle_mode=speed limited`.
+  - `runtime_script_path` must be `scripts/redis-memory-report.sh`.
   - `databases_inspected` must reflect the actual analyzed databases, not the raw selector string.
   - `highest_db_index` and `lowest_db_index` are derived only from available numeric results.
 

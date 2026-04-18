@@ -10,6 +10,10 @@
 
 Generate a point-in-time per-database Redis memory report for visible logical databases in one Redis instance.
 
+## Runtime Constraint
+
+All production runtime logic lives in the single executable script `./scripts/redis-memory-report.sh`. Any other scripts in the repository are limited to tests, fixture setup, or development support.
+
 ## Inputs
 
 ### Connection Options
@@ -35,12 +39,16 @@ Generate a point-in-time per-database Redis memory report for visible logical da
 
 ## Behavioral Rules
 
-- The script must verify that `redis-cli` exists in `PATH` and is at least version `4.0.0` before running any Redis command.
+- The script must verify before collection that `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail` all exist in `PATH`.
+- The script must verify that `redis-cli` is at least version `4.0.0` before running any Redis command.
+- If a required tool is missing, the script must fail before collection starts and name the missing tool in the emitted message.
+- If `redis-cli` is older than `4.0.0`, the script must fail before collection starts and tell the operator to upgrade `redis-cli`.
+- The script must not require non-whitelisted external runtime tools.
 - The script defaults to `speed limited` mode when `--full-throttle` is not provided.
-- `Speed limited` mode reduces Redis impact by using smaller scan batches or pacing between batches.
+- `Speed limited` mode must process at most 100 items per batch and must wait 10ms between batches.
 - `Full throttled` mode removes the default limits on collection speed and transfer block size.
 - The script defaults to full analysis.
-- If `--sample-size` is provided, the script switches implicitly to sampled analysis using that value per database.
+- If `--sample-size` is provided, the script switches implicitly to sampled analysis and must use the supplied value as the sampling threshold per database.
 - The script discovers visible databases automatically and includes only those databases in the report scope.
 - If `--db` or `--db-range` is provided, only visible databases matching the selector are eligible.
 - If the database selector is invalid or matches no visible database, the command fails with a validation error.
@@ -52,6 +60,7 @@ Generate a point-in-time per-database Redis memory report for visible logical da
 - `0`: Report generated successfully.
 - `2`: Invalid arguments or invalid database selector.
 - `3`: `redis-cli` is missing or below the minimum supported version.
+- `3`: Any required runtime dependency is missing or `redis-cli` is below the minimum supported version.
 - `4`: Redis connection failure or command execution failure prevented report generation.
 
 ## Markdown Output Contract
@@ -67,6 +76,8 @@ The Markdown report begins with a small metadata header followed by a table.
 - Sample: no
 - Sample Size: -
 - Throttle Mode: speed limited
+- Batch Size: 100
+- Batch Sleep MS: 10
 - Databases Inspected: 0, 1
 
 | DB Index | Keys | bytes | Memory (HU) |
@@ -84,6 +95,8 @@ Rules:
 - `Sample` appears in the report header as `yes` or `no`.
 - `Sample Size` appears in the report header and is `-` in full analysis.
 - `Throttle Mode` appears in the report header as `speed limited` or `full throttled`.
+- `Batch Size` appears in the report header as `100` in `speed limited` mode and `-` in `full throttled` mode.
+- `Batch Sleep MS` appears in the report header as `10` in `speed limited` mode and `0` in `full throttled` mode.
 - The table does not include a `Status`, `Sample`, or `Sample Size` column.
 
 ## JSON Output Contract
@@ -96,6 +109,9 @@ Rules:
   "sample": false,
   "sampleSize": null,
   "throttleMode": "speed limited",
+  "batchSize": 100,
+  "batchSleepMs": 10,
+  "runtimeScript": "scripts/redis-memory-report.sh",
   "databasesInspected": [0, 1],
   "databases": [
     {
@@ -112,6 +128,8 @@ Rules:
 
 - `generatedAt` must use ISO 8601.
 - `sample` and `sampleSize` apply to the whole execution.
+- `batchSize` and `batchSleepMs` describe the actual throttle policy used for the execution.
+- `runtimeScript` identifies the single production script that generated the report.
 - `databasesInspected` lists the databases that were actually analyzed.
 - Each entry in `databases` corresponds to one visible database included in the final scope.
 - Estimated results must use `sample: true` and include the configured `sampleSize`.

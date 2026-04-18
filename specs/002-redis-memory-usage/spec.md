@@ -18,6 +18,12 @@
 - Q: How is sampled analysis activated? → A: Sampled analysis is activated implicitly when the operator provides `--sample-size`.
 - Q: How should database selection be exposed? → A: `--db-range` is an alias for `--db` and accepts a single database, a continuous range, or a comma-separated non-contiguous set.
 - Q: How should the report present its human-facing output? → A: The report uses American English and, in Markdown, the table headers are `DB Index`, `Keys`, `bytes`, and `Memory (HU)` without a `Status` column, while `Sample` and `Sample Size` appear in the report header.
+- Q: Which external runtime dependencies are acceptable for the production program? → A: In production, the program may depend only on `bash`, `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`.
+- Q: How should the production code be organized across scripts? → A: All production logic must live in a single executable script file; auxiliary scripts are restricted to tests, fixture setup, and development support.
+- Q: Which external command-line tools are allowed at production runtime? → A: Beyond `bash`, the production runtime may invoke only `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`.
+- Q: How should runtime dependency validation behave before collection starts? → A: The program must fail fast with a clear operator-facing message when any required whitelisted tool is missing or when `redis-cli` is older than the supported minimum version.
+- Q: What are the concrete operating parameters of `speed limited` mode? → A: `Speed limited` mode processes at most 100 items per batch and sleeps for 10ms between batches.
+- Q: How should `--sample-size` be interpreted? → A: The operator defines `--sample-size` arbitrarily, and the provided value is treated as the sufficient sampling threshold for that request.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -41,6 +47,12 @@ As an operator, I want to see how much memory each logical database is using in 
 8. **Given** an operator explicitly selects `--full-throttle`, **When** memory accounting is requested, **Then** the system reports the throttle mode as `full throttled`.
 9. **Given** an operator generates a Markdown report, **When** the result is displayed, **Then** the table headers use American English column names and omit a `Status` column.
 10. **Given** an operator generates any report in one execution, **When** the result is displayed, **Then** `Sample` and `Sample Size` appear in the report header rather than as table columns.
+11. **Given** the production program is executed in a supported Linux environment, **When** runtime dependencies are resolved, **Then** the program relies only on `bash`, `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`.
+12. **Given** the production implementation is reviewed, **When** an operator or maintainer inspects the source, **Then** all production logic is contained in a single executable script file and auxiliary scripts are limited to tests or development support.
+13. **Given** a required runtime tool is unavailable on the host, **When** the operator starts the program, **Then** the program fails before collection begins and reports which required tool is missing.
+14. **Given** the available `redis-cli` version is older than the supported minimum, **When** the operator starts the program, **Then** the program fails before collection begins and reports that `redis-cli` must be upgraded.
+15. **Given** the operator runs memory accounting in `speed limited` mode, **When** the system scans database keys, **Then** it processes at most 100 items per batch and waits 10ms between batches.
+16. **Given** the operator provides `--sample-size`, **When** sampled analysis starts, **Then** the system treats the provided value as the sampling threshold for that request instead of replacing it with an automatically derived threshold.
 
 ---
 
@@ -81,6 +93,11 @@ As an operator, I want a point-in-time memory snapshot for the databases include
 - What happens when the operator provides an invalid selector or one that matches no visible database? The system rejects the request and informs the operator that the requested selector cannot produce a valid report.
 - What happens when the operator does not choose a collection throttle mode? The system defaults to `speed limited` mode.
 - What happens when the operator explicitly chooses `--full-throttle`? The system removes the protective limits on collection speed and data block size for that request and reports the throttle mode as `full throttled`.
+- What happens if a required production runtime tool is missing? The program fails before collection starts and identifies the missing tool in a clear operator-facing message.
+- What happens if `redis-cli` is present but older than the supported minimum version? The program fails before collection starts and tells the operator that `redis-cli` must be upgraded.
+- What happens when the operator runs in `speed limited` mode? The system limits collection to batches of 100 items and waits 10ms between batches.
+- What happens if the operator chooses an arbitrarily small or large `--sample-size`? The system treats the provided value as the sampling threshold for that request rather than recalculating a different threshold.
+- What happens if maintainers want to move production logic into helper scripts? That is out of bounds for the production runtime; helper scripts are limited to testing, fixture setup, and development support.
 
 ## Requirements *(mandatory)*
 
@@ -100,8 +117,10 @@ As an operator, I want a point-in-time memory snapshot for the databases include
 - **FR-008**: Users MUST be able to review a complete accounting result without needing access to raw Redis internals.
 - **FR-009**: System MUST preserve each accounting result long enough for the operator to review or share it during the same operational workflow.
 - **FR-010**: System MUST activate sampled collection when `--sample-size` is provided for Redis instances where full collection is too slow or unsuitable due to intense or critical usage.
+- **FR-010a**: System MUST treat the operator-provided `--sample-size` value as the sampling threshold for that request rather than deriving a different threshold automatically.
 - **FR-011**: System MUST clearly distinguish estimated sampled results from exact full-collection results for each generated accounting report.
 - **FR-012**: System MUST run in `speed limited` mode by default, reducing Redis resource consumption by slowing collection activity or transferring smaller data blocks.
+- **FR-012a**: System MUST limit `speed limited` collection to batches of at most 100 items and MUST wait 10ms between batches.
 - **FR-013**: System MUST provide an explicit `--full-throttle` mode that disables the default limits on collection speed and transferred data block size for the request.
 - **FR-014**: System MUST make the chosen throttle mode visible to the operator for each request.
 - **FR-015**: System MUST produce human-facing report text in American English.
@@ -109,6 +128,11 @@ As an operator, I want a point-in-time memory snapshot for the databases include
 - **FR-017**: System MUST include `Sample` and `Sample Size` in the report header for each execution.
 - **FR-018**: System MUST present the databases inspected in the report as the actual database indexes analyzed, not merely the raw selector supplied by the operator.
 - **FR-019**: System MUST expose the optional instance label through `--instance-label`.
+- **FR-020**: System MUST require only `bash`, `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail` as external runtime dependencies in production.
+- **FR-020a**: System MUST validate before collection that every required runtime dependency is available and MUST fail with a clear operator-facing message if any required tool is missing.
+- **FR-020b**: System MUST validate before collection that `redis-cli` meets the supported minimum version and MUST fail with a clear operator-facing message when it does not.
+- **FR-021**: System MUST implement all production runtime logic in a single executable script file.
+- **FR-022**: System MUST keep auxiliary scripts outside the production runtime and limit them to tests, fixture setup, or development support.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -129,6 +153,9 @@ As an operator, I want a point-in-time memory snapshot for the databases include
 - **SC-007**: 100% of generated reports identify whether the request used `speed limited` mode or `full throttled` mode.
 - **SC-008**: 100% of Markdown reports use the headers `DB Index`, `Keys`, `bytes`, and `Memory (HU)` and omit a `Status` column.
 - **SC-009**: 100% of reports present `Sample` and `Sample Size` in the report header instead of as table columns.
+- **SC-010**: 100% of executions fail before collection starts when any required runtime dependency is missing, and the emitted message names the missing tool.
+- **SC-011**: 100% of executions fail before collection starts when `redis-cli` is older than the supported minimum version, and the emitted message tells the operator that an upgrade is required.
+- **SC-012**: In validation traces for `speed limited` mode, 100% of collection batches process no more than 100 items and pause for 10ms between batches.
 
 ## Assumptions
 
@@ -139,4 +166,7 @@ As an operator, I want a point-in-time memory snapshot for the databases include
 - Only logical databases with visible data at collection time are included in the result.
 - An operator may optionally narrow collection by informing a database selector based on Redis database indexes.
 - For very large or operationally sensitive Redis instances, an estimated sampled result is acceptable when the operator intentionally provides `--sample-size` instead of using full analysis.
+- The operator-defined `--sample-size` value is authoritative for the request and is not replaced by an automatically derived sampling threshold.
 - `Speed limited` mode may reduce Redis load either by slowing collection activity, by transferring smaller data blocks, or by both mechanisms.
+- Production environments already provide `bash`, `redis-cli`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`.
+- Human auditability is improved by keeping the production runtime in a single executable script file.
