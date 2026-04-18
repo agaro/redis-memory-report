@@ -4,25 +4,25 @@
 
 - Purpose: Describes one invocation of the report generator.
 - Fields:
-  - `instance_ref`: Human-readable target identifier used in the report header.
+  - `instance_label`: Optional human-readable target identifier used in the report header.
   - `host`: Redis hostname or IP.
   - `port`: Redis port number.
   - `user`: Optional ACL username.
   - `password_env`: Optional environment variable name containing the Redis password.
-  - `collection_mode`: `exact` or `sampled`.
-  - `safety_mode`: `safe` or `unsafe`.
-  - `db_range_start`: Optional inclusive Redis database index.
-  - `db_range_end`: Optional inclusive Redis database index.
-  - `sample_size`: Optional positive integer used only in sampled mode.
+  - `analysis_mode`: Derived value: `full` by default or `sampled` when `sample_size` is provided.
+  - `throttle_mode`: `speed limited` or `full throttled`.
+  - `db_selector`: Optional selector string accepted through `--db` or `--db-range`.
+  - `selected_db_indexes`: Resolved ordered list of Redis database indexes after validation.
+  - `sample_size`: Optional positive integer that activates sampled mode when provided.
   - `output_format`: `markdown` or `json`.
   - `output_path`: Optional file path; absent means stdout.
 - Validation rules:
-  - `collection_mode` defaults to `exact`.
-  - `safety_mode` defaults to `safe`; `unsafe` must be explicitly requested.
-  - If one range boundary is provided, both must be provided.
-  - `db_range_start` must be less than or equal to `db_range_end`.
-  - The validated range must include at least one visible database or the request fails.
-  - `sample_size` is required only when `collection_mode=sampled`.
+  - `instance_label` is optional.
+  - `analysis_mode` is `sampled` only when `sample_size` is explicitly provided.
+  - `throttle_mode` defaults to `speed limited`; `full throttled` is used only when `--full-throttle` is explicitly requested.
+  - `db_selector` may describe one database, a continuous range, or a comma-separated non-contiguous set.
+  - `selected_db_indexes` must contain at least one visible database or the request fails.
+  - `sample_size` must be a positive integer when provided.
 
 ## RedisCliCapability
 
@@ -44,25 +44,24 @@
   - `key_count`: Key count from `DBSIZE`.
   - `memory_bytes`: Exact or estimated total bytes for that database.
   - `memory_human`: Human-readable value in `B`, `KB`, `MB`, or `GB`.
-  - `measurement_status`: `measured`, `estimated`, or `unavailable`.
-  - `collection_mode`: `exact` or `sampled`.
-  - `safety_mode`: `safe` or `unsafe`.
-  - `sample_size_used`: Number of sampled keys when `collection_mode=sampled`.
-  - `error_reason`: Explanation when `measurement_status=unavailable`.
+  - `analysis_mode`: `full` or `sampled`.
+  - `throttle_mode`: `speed limited` or `full throttled`.
+  - `error_reason`: Explanation when the database could not be measured successfully.
 - Validation rules:
-  - `memory_bytes` must be numeric when status is `measured` or `estimated`.
+  - `memory_bytes` must be numeric when a database was successfully measured or estimated.
   - `memory_human` must be derived from `memory_bytes` with the requested unit suffix set.
-  - `sample_size_used` must be empty in exact mode.
 
 ## InstanceMemoryReport
 
 - Purpose: Groups all snapshots produced by one execution.
 - Fields:
-  - `instance_ref`: Same value supplied in the request.
+  - `instance_label`: Same optional value supplied in the request.
   - `generated_at`: Timestamp in ISO 8601.
-  - `collection_mode`: `exact` or `sampled`.
-  - `safety_mode`: `safe` or `unsafe`.
-  - `db_range`: Optional rendered range such as `0:3`.
+  - `analysis_mode`: `full` or `sampled`.
+  - `sampled`: Boolean flag for the whole report.
+  - `sample_size`: Report-level sample size when `analysis_mode=sampled`; otherwise empty.
+  - `throttle_mode`: `speed limited` or `full throttled`.
+  - `databases_inspected`: Ordered list of Redis database indexes that were actually analyzed.
   - `output_format`: `markdown` or `json`.
   - `snapshots`: Ordered list of `DatabaseMemorySnapshot` entries.
   - `highest_db_index`: Database with the highest reported memory among included snapshots.
@@ -70,6 +69,8 @@
   - `incomplete`: Boolean flag set when any included database is unavailable.
 - Validation rules:
   - `snapshots` must include every visible database selected by the final request scope.
+  - `sampled=true` if and only if `analysis_mode=sampled`.
+  - `databases_inspected` must reflect the actual analyzed databases, not the raw selector string.
   - `highest_db_index` and `lowest_db_index` are derived only from available numeric results.
 
 ## DevFixtureProfile

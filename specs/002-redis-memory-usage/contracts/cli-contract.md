@@ -14,7 +14,7 @@ Generate a point-in-time per-database Redis memory report for visible logical da
 
 ### Connection Options
 
-- `--instance-ref <text>`: Required human-readable identifier included in the report.
+- `--instance-label <text>`: Optional human-readable identifier included in the report.
 - `--host <hostname>`: Optional, defaults to `127.0.0.1`.
 - `--port <number>`: Optional, defaults to `6379`.
 - `--user <name>`: Optional Redis ACL user.
@@ -22,10 +22,10 @@ Generate a point-in-time per-database Redis memory report for visible logical da
 
 ### Collection Options
 
-- `--collection exact|sampled`: Optional, defaults to `exact`.
-- `--sample-size <number>`: Required when `--collection sampled` is used.
-- `--db-range <start:end>`: Optional inclusive Redis database index range.
-- `--unsafe`: Optional explicit override that disables safe-mode throttling.
+- `--sample-size <number>`: Optional positive integer. When provided, sampled analysis is enabled implicitly.
+- `--db <selector>`: Optional database selector. Accepts a single index such as `4`, a continuous range such as `1:4`, or a comma-separated non-contiguous set such as `1,4,7`.
+- `--db-range <selector>`: Alias for `--db`.
+- `--full-throttle`: Optional explicit override that disables speed-limited throttling.
 
 ### Output Options
 
@@ -36,18 +36,21 @@ Generate a point-in-time per-database Redis memory report for visible logical da
 ## Behavioral Rules
 
 - The script must verify that `redis-cli` exists in `PATH` and is at least version `4.0.0` before running any Redis command.
-- The script defaults to safe mode when `--unsafe` is not provided.
-- Safe mode limits Redis impact by using smaller scan batches or pacing between batches.
-- Unsafe mode removes the default limits on collection speed and transfer block size.
+- The script defaults to `speed limited` mode when `--full-throttle` is not provided.
+- `Speed limited` mode reduces Redis impact by using smaller scan batches or pacing between batches.
+- `Full throttled` mode removes the default limits on collection speed and transfer block size.
+- The script defaults to full analysis.
+- If `--sample-size` is provided, the script switches implicitly to sampled analysis using that value per database.
 - The script discovers visible databases automatically and includes only those databases in the report scope.
-- If `--db-range` is provided, only visible databases whose Redis indexes fall inside the range are eligible.
-- If `--db-range` is invalid or matches no visible database, the command fails with a validation error.
-- Sampled results must be marked clearly as estimated in both Markdown and JSON.
+- If `--db` or `--db-range` is provided, only visible databases matching the selector are eligible.
+- If the database selector is invalid or matches no visible database, the command fails with a validation error.
+- Sampled execution must be marked clearly in both Markdown and JSON, including the report-level sample size.
+- Output text must use American English.
 
 ## Exit Codes
 
 - `0`: Report generated successfully.
-- `2`: Invalid arguments or invalid database range.
+- `2`: Invalid arguments or invalid database selector.
 - `3`: `redis-cli` is missing or below the minimum supported version.
 - `4`: Redis connection failure or command execution failure prevented report generation.
 
@@ -58,42 +61,48 @@ The Markdown report begins with a small metadata header followed by a table.
 ```markdown
 # Redis Memory Report
 
-- Instance: redis-dev
+- Instance Label: redis-dev
 - Generated at: 2026-04-18T12:00:00Z
-- Collection mode: exact
-- Safety mode: safe
-- Database range: all visible
+- Analysis Mode: full
+- Sample: no
+- Sample Size: -
+- Throttle Mode: speed limited
+- Databases Inspected: 0, 1
 
-| Base | Chaves | Memoria (bytes) | Memoria humana | Status |
-|------|--------|-----------------|----------------|--------|
-| 0    | 10     | 2048            | 2 KB           | measured |
-| 1    | 2      | 256             | 256 B          | measured |
+| DB Index | Keys | bytes | Memory (HU) |
+|----------|------|-------|-------------|
+| 0        | 10   | 2048  | 2 KB        |
+| 1        | 2    | 256   | 256 B       |
 ```
 
 Rules:
 
-- `Base` is the Redis logical database index.
-- `Chaves` is the total key count for the database.
-- `Memoria (bytes)` is the exact or estimated byte count.
-- `Memoria humana` uses `B`, `KB`, `MB`, or `GB`.
-- `Status` is `measured`, `estimated`, or `unavailable`.
+- `DB Index` is the Redis logical database index.
+- `Keys` is the total key count for the database.
+- `bytes` is the exact or estimated byte count.
+- `Memory (HU)` uses `B`, `KB`, `MB`, or `GB`.
+- `Sample` appears in the report header as `yes` or `no`.
+- `Sample Size` appears in the report header and is `-` in full analysis.
+- `Throttle Mode` appears in the report header as `speed limited` or `full throttled`.
+- The table does not include a `Status`, `Sample`, or `Sample Size` column.
 
 ## JSON Output Contract
 
 ```json
 {
-  "instanceRef": "redis-dev",
+  "instanceLabel": "redis-dev",
   "generatedAt": "2026-04-18T12:00:00Z",
-  "collectionMode": "exact",
-  "safetyMode": "safe",
-  "dbRange": null,
+  "analysisMode": "full",
+  "sample": false,
+  "sampleSize": null,
+  "throttleMode": "speed limited",
+  "databasesInspected": [0, 1],
   "databases": [
     {
       "db": 0,
       "keyCount": 10,
       "memoryBytes": 2048,
-      "memoryHuman": "2 KB",
-      "status": "measured"
+      "memoryHuman": "2 KB"
     }
   ]
 }
@@ -102,6 +111,7 @@ Rules:
 Rules:
 
 - `generatedAt` must use ISO 8601.
-- `dbRange` is `null` when no range filter is applied.
+- `sample` and `sampleSize` apply to the whole execution.
+- `databasesInspected` lists the databases that were actually analyzed.
 - Each entry in `databases` corresponds to one visible database included in the final scope.
-- Estimated results must use `status: "estimated"`.
+- Estimated results must use `sample: true` and include the configured `sampleSize`.

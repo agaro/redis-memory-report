@@ -5,7 +5,7 @@
 
 ## Summary
 
-Build a Bash CLI that wraps `redis-cli` to generate per-database Redis memory reports for visible logical databases in a single instance. The tool validates `redis-cli` presence and minimum version before collection, supports exact and sampled collection, defaults to a safe low-impact mode, allows an explicit unsafe override, accepts an optional Redis database index interval, and emits either a Markdown table or JSON to stdout or a file. Development validation uses a pinned local Redis container with fixed seed data and known expected reports.
+Build a Bash CLI that wraps `redis-cli` to generate per-database Redis memory reports for visible logical databases in a single instance. The tool validates `redis-cli` presence and minimum version before collection, defaults to full analysis, switches implicitly to sampled analysis when `--sample-size` is provided, defaults to a speed-limited low-impact mode, allows an explicit `--full-throttle` override, accepts optional database selectors through `--db-range` or `--db`, and emits either a Markdown table or JSON to stdout or a file in American English. Development validation uses a pinned local Redis container with fixed seed data and known expected reports.
 
 ## Technical Context
 
@@ -15,9 +15,9 @@ Build a Bash CLI that wraps `redis-cli` to generate per-database Redis memory re
 **Testing**: Bash integration tests driven by shell scripts, seeded Redis fixture data, and expected Markdown/JSON snapshots  
 **Target Platform**: Linux shell environments where `bash` and `redis-cli` are available; Docker required for local development validation  
 **Project Type**: CLI script  
-**Performance Goals**: Full routine report completes in under 1 minute; safe mode prioritizes lower Redis impact; fixture validation completes in seconds  
-**Constraints**: Read-only Redis access only; safe mode is the default; unsafe mode must be explicit; invalid database ranges fail fast; reports must support Markdown or JSON to stdout or file; visible databases only; `redis-cli` existence and version must be checked before execution  
-**Scale/Scope**: One Redis instance per invocation; optional Redis database index range; exact or sampled reporting for visible logical databases; deterministic fixture data across multiple databases with known ranking and expected output
+**Performance Goals**: Full routine report completes in under 1 minute; speed-limited mode prioritizes lower Redis impact; fixture validation completes in seconds  
+**Constraints**: Read-only Redis access only; speed-limited mode is the default; `--full-throttle` must be explicit; invalid database selectors fail fast; reports must support Markdown or JSON to stdout or file; visible databases only; `redis-cli` existence and version must be checked before execution; output text and table headers must use American English  
+**Scale/Scope**: One Redis instance per invocation; optional database selection through a single index, continuous range, or comma-separated non-contiguous indexes; full analysis by default and sampled analysis when `--sample-size` is provided; deterministic fixture data across multiple databases with known ranking and expected output
 
 ## Constitution Check
 
@@ -51,6 +51,7 @@ scripts/
 └── lib/
     ├── cli.sh
     ├── redis_cli.sh
+    ├── db_selector.sh
     ├── collect.sh
     ├── sample.sh
     ├── format_markdown.sh
@@ -66,8 +67,9 @@ tests/
 ├── integration/
 │   ├── markdown_report_test.sh
 │   ├── json_report_test.sh
-│   ├── safe_mode_test.sh
-│   └── invalid_range_test.sh
+│   ├── sampled_report_test.sh
+│   ├── full_throttle_test.sh
+│   └── invalid_db_selector_test.sh
 ├── fixtures/
 │   ├── seed-data.sh
 │   ├── expected-report.md
