@@ -1,0 +1,128 @@
+# Feature Specification: Redis Database Memory Accounting
+
+**Feature Branch**: `[002-redis-memory-usage]`  
+**Created**: 2026-04-17  
+**Status**: Draft  
+**Input**: User description: "contabilizar a memória usada pelas bases em uma instância Redis"
+
+## Clarifications
+
+### Session 2026-04-18
+
+- Q: How should the system behave when a Redis instance is too large for timely full collection or is under intense or critical use? → A: The system must offer a per-database sampling mode that estimates total memory usage and clearly marks the result as estimated.
+- Q: How should the system determine which logical databases are included before generating the report? → A: The system considers only logical databases with data visible at collection time.
+- Q: Should the operator be able to limit collection to a database interval? → A: The system allows an optional database interval to limit collection scope.
+- Q: How should the optional database interval be interpreted? → A: The interval uses actual Redis logical database indexes.
+- Q: How should the system behave when the requested database interval is invalid or does not include visible databases? → A: The system rejects the request with an error.
+- Q: How should collection safety modes be exposed to the operator? → A: The system exposes only two modes: safe mode by default and an explicit unsafe mode.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - View Memory Usage by Database (Priority: P1)
+
+As an operator, I want to see how much memory each logical database is using in a Redis instance so that I can identify which database is consuming the most capacity.
+
+**Why this priority**: This is the core outcome of the feature. Without a per-database memory breakdown, there is no usable insight for capacity analysis or incident investigation.
+
+**Independent Test**: Can be fully tested by selecting a Redis instance with more than one populated logical database and confirming that the feature returns a memory value for each database plus a clear ranking or comparison.
+
+**Acceptance Scenarios**:
+
+1. **Given** a Redis instance with multiple logical databases containing data, **When** an operator requests memory accounting, **Then** the system shows the current memory used by each logical database with data visible at collection time.
+2. **Given** memory usage values are available for multiple databases, **When** the operator reviews the result, **Then** the system presents the values in a way that makes the highest-consuming databases easy to identify.
+3. **Given** a Redis instance is too large for timely full collection or is under intense or critical use, **When** the operator selects sampled collection, **Then** the system returns a per-database estimated memory result and clearly marks it as an estimate.
+4. **Given** an operator provides an interval of logical database indexes for collection, **When** memory accounting is generated, **Then** the system limits the result to the databases whose Redis indexes fall within the requested interval and have data visible at collection time.
+5. **Given** an operator provides a logical database interval that is invalid or does not include any visible database, **When** memory accounting is requested, **Then** the system rejects the request and returns a clear validation error instead of generating a report.
+6. **Given** an operator runs memory accounting without overriding the collection mode, **When** the system collects Redis data, **Then** it uses safe mode by default to reduce Redis resource consumption by slowing collection or transferring smaller data blocks.
+7. **Given** an operator explicitly selects unsafe mode, **When** memory accounting is requested, **Then** the system runs without the safe-mode limits on collection speed and transferred block size.
+
+---
+
+### User Story 2 - Detect Unused or Nearly Empty Databases (Priority: P2)
+
+As an operator, I want to identify databases with low memory usage among the databases currently containing visible data so that I can review whether they are still needed.
+
+**Why this priority**: After the primary visibility is in place, the next most valuable use is finding databases that can be cleaned up or deprioritized.
+
+**Independent Test**: Can be fully tested by using an instance where at least one visible database has minimal memory usage and verifying that the result clearly distinguishes it from the rest.
+
+**Acceptance Scenarios**:
+
+1. **Given** a Redis instance where one or more visible databases have minimal memory usage, **When** memory accounting is generated, **Then** those databases appear with low usage and are distinguishable from higher-consumption databases.
+
+---
+
+### User Story 3 - Capture a Shareable Snapshot (Priority: P3)
+
+As an operator, I want a point-in-time memory snapshot for the databases included in a Redis memory accounting request so that I can compare operational states across checks and communicate findings with the team.
+
+**Why this priority**: A snapshot supports troubleshooting and collaboration, but it depends on the base accounting result already being available.
+
+**Independent Test**: Can be fully tested by generating a memory accounting result and confirming that it includes the instance reference and the time at which the measurement was taken.
+
+**Acceptance Scenarios**:
+
+1. **Given** an operator generates a memory accounting report, **When** the report is displayed or exported for review, **Then** it includes the Redis instance identifier and the timestamp of the measurement.
+
+### Edge Cases
+
+- What happens when the Redis instance has only one logical database with data? The system still reports that database's memory usage and does not depend on multiple populated databases to produce a result.
+- How does the system handle logical databases with no visible keys at collection time? The system omits them from the report because only databases with visible data are included.
+- What happens when the Redis instance is reachable but memory usage cannot be determined for one or more databases? The system flags the affected database entries as unavailable and explains that the accounting is incomplete.
+- What happens when the Redis instance contains a large number of logical databases? The system still returns a complete per-database accounting result without truncating any database from the report.
+- What happens when full collection would take too long or impose unacceptable load on a busy or critical Redis instance? The system allows sampled collection per database, returns estimated memory usage, and identifies the result as sampled rather than exact.
+- What happens when the operator provides an interval of logical databases? The system restricts collection to the requested Redis database indexes and omits visible databases outside that range.
+- What happens when the operator provides an invalid interval or one that matches no visible database? The system rejects the request and informs the operator that the requested range cannot produce a valid report.
+- What happens when the operator does not choose a collection safety mode? The system defaults to safe mode.
+- What happens when the operator explicitly chooses unsafe mode? The system removes the protective limits on collection speed and data block size for that request.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: System MUST allow an operator to request memory accounting for a specific Redis instance.
+- **FR-002**: System MUST produce a point-in-time memory usage value for each logical database with visible data in the selected Redis instance, using exact measurement or sampled estimation as appropriate to the selected collection mode.
+- **FR-003**: System MUST present per-database memory usage in a format that allows operators to compare databases within the same instance.
+- **FR-004**: System MUST identify which logical databases have the highest and lowest memory usage within the reported instance.
+- **FR-005**: System MUST include the measurement timestamp and the Redis instance reference with each generated accounting result.
+- **FR-006**: System MUST determine the report scope automatically from the logical databases with visible data at collection time before generating the result.
+- **FR-006a**: System MUST allow the operator to optionally provide a logical database interval to limit the collection scope before generating the report.
+- **FR-006b**: System MUST interpret any optional database interval using actual Redis logical database indexes.
+- **FR-006c**: System MUST reject the request with a clear validation error when an optional database interval is invalid or does not include any logical database with visible data.
+- **FR-007**: System MUST indicate when memory accounting is incomplete or unavailable for any database and provide a clear reason to the operator.
+- **FR-008**: Users MUST be able to review a complete accounting result without needing access to raw Redis internals.
+- **FR-009**: System MUST preserve each accounting result long enough for the operator to review or share it during the same operational workflow.
+- **FR-010**: System MUST provide an operator-selectable sampled collection mode for Redis instances where full collection is too slow or unsuitable due to intense or critical usage.
+- **FR-011**: System MUST clearly distinguish estimated sampled results from exact full-collection results for each generated accounting report.
+- **FR-012**: System MUST run in a safe collection mode by default, reducing Redis resource consumption by slowing collection activity or transferring smaller data blocks.
+- **FR-013**: System MUST provide an explicit unsafe mode that disables the default limits on collection speed and transferred data block size for the request.
+- **FR-014**: System MUST make the chosen safety mode visible to the operator for each request.
+
+### Key Entities *(include if feature involves data)*
+
+- **Redis Instance**: The target environment being analyzed, identified by a stable instance reference and containing one or more logical databases.
+- **Database Memory Snapshot**: A point-in-time record of memory usage for a single logical database with visible data, including the database identifier, measured or estimated memory value, collection mode, measurement status, and timestamp.
+- **Instance Memory Report**: A grouped result for one Redis instance that aggregates all database snapshots included in the same measurement event and identifies whether the report was generated from full collection or sampled estimation, including any requested Redis database index interval and the selected safety mode.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Operators can obtain a complete per-database memory accounting result for a selected Redis instance in under 1 minute for routine operational checks.
+- **SC-002**: 100% of logical databases with visible data at collection time are represented in the accounting result as measured or unavailable.
+- **SC-003**: In validation scenarios with known high-usage and low-usage databases, operators correctly identify the most and least memory-consuming databases on the first review in at least 95% of cases.
+- **SC-004**: During operational review sessions, teams can use the generated result to answer memory distribution questions for a Redis instance without consulting raw backend diagnostics in at least 90% of cases.
+- **SC-005**: In scenarios where sampled collection is used, 100% of generated reports clearly indicate that the reported values are estimates rather than exact full-collection measurements.
+- **SC-006**: 100% of memory accounting requests run in safe mode unless the operator explicitly selects unsafe mode.
+- **SC-007**: 100% of generated reports identify whether the request used safe mode or unsafe mode.
+
+## Assumptions
+
+- The feature is intended for operators or developers who already know which Redis instance they want to inspect.
+- The initial scope is accounting memory usage within a single Redis instance per request, not across multiple instances in one combined report.
+- The Redis environment exposes enough information to derive a reliable point-in-time per-database memory view.
+- The feature is read-only and does not modify keys, databases, or instance configuration.
+- Only logical databases with visible data at collection time are included in the result.
+- An operator may optionally narrow collection by informing a logical database interval based on Redis database indexes.
+- For very large or operationally sensitive Redis instances, an estimated sampled result is acceptable when the operator intentionally selects sampled collection instead of full collection.
+- Safe mode may reduce Redis load either by slowing collection activity, by transferring smaller data blocks, or by both mechanisms.
