@@ -68,10 +68,14 @@
   - `analysis_mode`: `full` or `sampled`.
   - `throttle_mode`: `speed limited` or `full throttled`.
   - `sample_size`: Authoritative sample threshold used for sampled estimation; empty in full mode.
+  - `available`: Boolean flag indicating whether a usable memory result was produced.
   - `error_reason`: Explanation when the database could not be measured successfully.
 - Validation rules:
-  - `memory_bytes` must be numeric when a database was successfully measured or estimated.
-  - `memory_human` must be derived from `memory_bytes` with the requested unit suffix set.
+  - `available=true` when the database was successfully measured or estimated.
+  - `available=false` when the database became unmeasurable after being selected for collection.
+  - `memory_bytes` must be numeric only when `available=true`.
+  - `memory_human` must be derived from `memory_bytes` only when `available=true`.
+  - `error_reason` must be populated when `available=false`.
 
 ## InstanceMemoryReport
 
@@ -92,6 +96,7 @@
   - `highest_db_index`: Database with the highest reported memory among included snapshots.
   - `lowest_db_index`: Database with the lowest reported memory among included snapshots.
   - `incomplete`: Boolean flag set when any included database is unavailable.
+  - `exit_behavior`: Fixed lifecycle value `one-shot`.
 - Validation rules:
   - `snapshots` must include every visible database selected by the final request scope.
   - `sampled=true` if and only if `analysis_mode=sampled`.
@@ -99,16 +104,21 @@
   - `runtime_script_path` must be `scripts/redis-memory-report.sh`.
   - `databases_inspected` must reflect the actual analyzed databases, not the raw selector string.
   - `highest_db_index` and `lowest_db_index` are derived only from available numeric results.
+  - `exit_behavior` must be `one-shot`.
 
 ## DevFixtureProfile
 
 - Purpose: Defines the deterministic local Redis environment used in development tests.
 - Fields:
   - `image`: Pinned Docker image tag.
+  - `container_name`: Dedicated container identifier for the isolated test instance.
   - `port`: Local forwarded port for the fixture instance.
   - `seeded_databases`: List of database indexes populated by fixture scripts.
+  - `volatile_database`: Database index populated during discovery and cleared before measurement to validate partial-report behavior.
   - `expected_markdown_path`: Snapshot file for Markdown output.
   - `expected_json_path`: Snapshot file for JSON output.
 - Validation rules:
+  - The fixture instance must be isolated from any host or shared Redis service used outside the test run.
   - Seed data must be deterministic and produce a known ranking between at least two visible databases.
+  - `volatile_database` must stay visible during scope discovery and become unmeasurable during the dedicated partial-report validation flow.
   - Expected snapshot files must correspond to the pinned image and fixture seed.

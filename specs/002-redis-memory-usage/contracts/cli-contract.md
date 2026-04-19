@@ -46,22 +46,23 @@ All production runtime logic lives in the single executable script `./scripts/re
 - The script must not require non-whitelisted external runtime tools.
 - The script defaults to `speed limited` mode when `--full-throttle` is not provided.
 - `Speed limited` mode must process at most 100 items per batch and must wait 10ms between batches.
-- `Full throttled` mode removes the default limits on collection speed and transfer block size.
+- `Full throttled` mode removes the default 100-item batch-size cap and the 10ms wait between batches.
 - The script defaults to full analysis.
 - If `--sample-size` is provided, the script switches implicitly to sampled analysis and must use the supplied value as the sampling threshold per database.
 - The script discovers visible databases automatically and includes only those databases in the report scope.
 - If `--db` or `--db-range` is provided, only visible databases matching the selector are eligible.
 - If the database selector is invalid or matches no visible database, the command fails with a validation error.
+- If a visible database becomes unmeasurable during collection, the script must still emit the partial report, mark the affected database as unavailable, and include the reason.
 - Sampled execution must be marked clearly in both Markdown and JSON, including the report-level sample size.
 - Output text must use American English.
+- After writing the requested output to stdout or to the selected file path, the script exits.
 
 ## Exit Codes
 
 - `0`: Report generated successfully.
 - `2`: Invalid arguments or invalid database selector.
-- `3`: `redis-cli` is missing or below the minimum supported version.
 - `3`: Any required runtime dependency is missing or `redis-cli` is below the minimum supported version.
-- `4`: Redis connection failure or command execution failure prevented report generation.
+- `4`: Redis connection failure or authentication failure or command execution failure prevented report generation.
 
 ## Markdown Output Contract
 
@@ -83,7 +84,7 @@ The Markdown report begins with a small metadata header followed by a table.
 | DB Index | Keys | bytes | Memory (HU) |
 |----------|------|-------|-------------|
 | 0        | 10   | 2048  | 2 KB        |
-| 1        | 2    | 256   | 256 B       |
+| 1        | 2    | -     | unavailable: key disappeared before memory usage check |
 ```
 
 Rules:
@@ -97,6 +98,7 @@ Rules:
 - `Throttle Mode` appears in the report header as `speed limited` or `full throttled`.
 - `Batch Size` appears in the report header as `100` in `speed limited` mode and `-` in `full throttled` mode.
 - `Batch Sleep MS` appears in the report header as `10` in `speed limited` mode and `0` in `full throttled` mode.
+- When a database is unavailable, `bytes` is `-` and `Memory (HU)` contains `unavailable: <reason>`.
 - The table does not include a `Status`, `Sample`, or `Sample Size` column.
 
 ## JSON Output Contract
@@ -117,8 +119,17 @@ Rules:
     {
       "db": 0,
       "keyCount": 10,
+      "available": true,
       "memoryBytes": 2048,
       "memoryHuman": "2 KB"
+    },
+    {
+      "db": 1,
+      "keyCount": 2,
+      "available": false,
+      "memoryBytes": null,
+      "memoryHuman": null,
+      "errorReason": "key disappeared before memory usage check"
     }
   ]
 }
@@ -132,4 +143,5 @@ Rules:
 - `runtimeScript` identifies the single production script that generated the report.
 - `databasesInspected` lists the databases that were actually analyzed.
 - Each entry in `databases` corresponds to one visible database included in the final scope.
+- Unavailable databases must still appear in `databases` with `available: false` and an `errorReason`.
 - Estimated results must use `sample: true` and include the configured `sampleSize`.

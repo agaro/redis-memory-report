@@ -50,6 +50,18 @@
 
 ## Decision 9: Use a pinned Docker Redis fixture with fixed seed data and expected snapshots
 
-- Decision: Stand up a local development Redis instance from a pinned image tag, seed deterministic data into known database indexes, and compare generated Markdown and JSON reports against expected snapshot files.
-- Rationale: Exact memory values can vary by Redis build, so a fixed image tag and controlled seed dataset are the most reliable way to keep expected outputs stable.
-- Alternatives considered: Reusing a developer's existing Redis instance was rejected because results would not be reproducible. Mocking `redis-cli` output was rejected because it would not validate the real end-to-end behavior.
+- Decision: Stand up every Redis-dependent test against an isolated local Docker instance from a pinned image tag, seed deterministic data into known database indexes, and compare generated Markdown and JSON reports against expected snapshot files.
+- Rationale: Exact memory values can vary by Redis build, and shared Redis environments introduce nondeterminism and cross-test interference. A fixed image tag plus isolated seed data keeps validation reproducible.
+- Alternatives considered: Reusing a developer's existing Redis instance was rejected because results would not be reproducible or isolated. Running tests against a shared CI Redis service was rejected because state leakage would weaken determinism. Mocking `redis-cli` output was rejected because it would not validate the real end-to-end behavior.
+
+## Decision 10: Emit partial reports when a visible database becomes unmeasurable
+
+- Decision: If a database is visible during scope discovery but becomes unmeasurable before or during memory collection, keep the command running, include that database in the report as unavailable, and record the reason.
+- Rationale: The specification now explicitly requires partial-report behavior instead of aborting the entire command when one visible database becomes unavailable.
+- Alternatives considered: Failing the whole command was rejected because it would hide successful measurements from other databases. Omitting the affected database entirely was rejected because the spec requires visible databases to be represented as measured or unavailable.
+
+## Decision 11: Treat the command as one-shot and exit after writing output
+
+- Decision: After the report has been written to stdout or to the selected output file, terminate the process immediately without any watch mode, daemon mode, or long-running session behavior.
+- Rationale: The specification now states that the program is not a continuous process and must behave as a one-shot command.
+- Alternatives considered: Adding continuous execution or polling behavior was rejected because it conflicts with the clarified lifecycle. Leaving lifecycle behavior implicit was rejected because reviewers need an explicit operational model.

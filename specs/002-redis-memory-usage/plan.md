@@ -1,31 +1,40 @@
 # Implementation Plan: Redis Database Memory Accounting
 
-**Branch**: `[002-redis-memory-usage]` | **Date**: 2026-04-18 | **Spec**: `/home/agaro/development/teste/specs/002-redis-memory-usage/spec.md`
-**Input**: Feature specification from `/home/agaro/development/teste/specs/002-redis-memory-usage/spec.md`
+**Branch**: `[002-redis-memory-usage]` | **Date**: 2026-04-19 | **Spec**: `/home/agaro/development/teste/specs/002-redis-memory-usage/spec.md`
+**Input**: Feature specification from `/specs/002-redis-memory-usage/spec.md`
+
+**Note**: This template is filled in by the `/speckit.plan` command. See `.specify/templates/plan-template.md` for the execution workflow.
 
 ## Summary
 
-Deliver a single auditable Bash CLI that inspects one Redis instance, auto-discovers visible logical databases, and produces exact or sampled per-database memory reports in Markdown or JSON. The implementation must fail fast when any whitelisted runtime tool is missing or when `redis-cli` is older than `4.0.0`, default to `speed limited` collection with batches of 100 items and 10ms pauses, and treat the operator-provided `--sample-size` as the authoritative sampling threshold.
+Deliver a one-shot Bash CLI that accounts for memory usage per visible Redis logical database in a single Redis instance, defaulting to exact collection with `speed limited` throttling and switching to sampled estimation only when `--sample-size` is provided. The implementation remains fully auditable by keeping all production runtime logic in one executable script that wraps `redis-cli`, validates the strict runtime tool whitelist up front, supports optional database selection, and emits Markdown or JSON reports that preserve partial results when one visible database becomes unmeasurable.
 
 ## Technical Context
 
+<!--
+  ACTION REQUIRED: Replace the content in this section with the technical details
+  for the project. The structure here is presented in advisory capacity to guide
+  the iteration process.
+-->
+
 **Language/Version**: Bash 5.x on Linux  
-**Primary Dependencies**: `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, `tail`  
-**Storage**: N/A; reads from a live Redis instance and optionally writes report files  
-**Testing**: Bash integration scripts against a pinned Docker `redis:7.2.5-alpine` fixture with deterministic snapshots  
-**Target Platform**: Linux hosts where operators can execute shell scripts and reach Redis  
-**Project Type**: CLI utility with one production executable script  
-**Performance Goals**: Routine exact collection completes within 1 minute; speed-limited traces always honor 100-item batches and 10ms pauses; sampled reports reduce collection cost by stopping per database at the operator-defined threshold  
-**Constraints**: Single production script; no non-whitelisted runtime tools; fail before collection on missing tools or old `redis-cli`; only visible databases are eligible; output text in American English  
-**Scale/Scope**: One Redis instance per invocation, all visible selected logical databases, Markdown or JSON output, deterministic local validation through fixture scripts
+**Primary Dependencies**: Production runtime limited to `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`; local deterministic tests use Docker with pinned `redis:7.2.5-alpine`  
+**Storage**: Live Redis instance under inspection; optional Markdown or JSON report file output  
+**Testing**: Bash integration tests with deterministic Docker-backed Redis fixtures and snapshot comparisons  
+**Target Platform**: Linux host with Bash 5.x and `redis-cli` available
+**Project Type**: One-shot CLI utility  
+**Performance Goals**: Produce a per-database report that represents 100% of selected visible databases as measured or unavailable; make highest and lowest consumers identifiable on first review; preserve partial output when one visible database becomes unmeasurable  
+**Constraints**: Single executable production script; strict runtime dependency whitelist; default `speed limited` mode must process at most 100 items per batch and wait 10ms between batches; output text must use American English; command must exit after writing requested output  
+**Scale/Scope**: One Redis instance per invocation; only visible logical databases are eligible; optional selector supports single indexes, ranges, and non-contiguous sets; sampled estimation is per-database and only enabled by `--sample-size`
 
 ## Constitution Check
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-- Constitution file remains a placeholder template with no ratified principles or enforceable gates.
-- Pre-research gate status: PASS with caveat because no concrete constitutional rules exist yet.
-- Post-design gate status: PASS with the same caveat; no plan element conflicts with any defined governance because none is defined.
+- Constitution file at `/home/agaro/development/teste/.specify/memory/constitution.md` is still an unfilled template with placeholder sections rather than enforceable project rules.
+- Gate result before Phase 0: PASS WITH RISK. No concrete constitutional constraints are defined, so there are no actionable violations to block planning; governance remains underspecified and should be corrected separately.
+- Research/design alignment: Existing Phase 0 and Phase 1 artifacts are consistent with the feature spec's stricter runtime constraints, single-script production rule, deterministic fixture strategy, and one-shot CLI lifecycle.
+- Re-check after Phase 1: PASS WITH RISK for the same reason. Design artifacts do not contradict any defined constitutional rule because none have been ratified in the repository.
 
 ## Project Structure
 
@@ -39,10 +48,19 @@ specs/002-redis-memory-usage/
 ├── quickstart.md
 ├── contracts/
 │   └── cli-contract.md
+├── checklists/
+│   └── requirements.md
+├── spec.md
 └── tasks.md
 ```
 
 ### Source Code (repository root)
+<!--
+  ACTION REQUIRED: Replace the placeholder tree below with the concrete layout
+  for this feature. Delete unused options and expand the chosen structure with
+  real paths (e.g., apps/admin, packages/something). The delivered plan must
+  not include Option labels.
+-->
 
 ```text
 scripts/
@@ -54,33 +72,30 @@ dev/
 └── redis-fixture-down.sh
 
 tests/
-└── integration/
-    ├── markdown_report_test.sh
-    ├── json_report_test.sh
-    ├── sampled_report_test.sh
-    ├── full_throttle_test.sh
-    ├── missing_tool_test.sh
-    ├── redis_cli_version_test.sh
-    └── invalid_db_selector_test.sh
+├── integration/
+│   ├── markdown_report_test.sh
+│   ├── sampled_report_test.sh
+│   ├── invalid_db_selector_test.sh
+│   ├── missing_tool_test.sh
+│   ├── redis_cli_version_test.sh
+│   ├── full_throttle_test.sh
+│   ├── redis_connection_failure_test.sh
+│   ├── low_usage_report_test.sh
+│   ├── json_report_test.sh
+│   ├── file_output_test.sh
+│   └── one_shot_exit_test.sh
+└── fixtures/
+  ├── seed-data.sh
+  ├── expected-report.md
+  └── expected-report.json
 ```
 
-**Structure Decision**: Use a single production entrypoint at `scripts/redis-memory-report.sh` to satisfy the auditability constraint. Keep every non-production helper under `dev/` or `tests/` so fixture setup, snapshots, and validation do not leak into the production runtime.
-
-## Phase 0: Research Outcome
-
-- Runtime strategy: one Bash executable around `redis-cli`, with tool whitelist enforcement and early version validation.
-- Collection strategy: discover visible databases from `INFO keyspace`, resolve selectors against visible indexes, then use `DBSIZE`, `SCAN`, and `MEMORY USAGE` for exact or sampled totals.
-- Throttle strategy: `speed limited` is the default and must process at most 100 items per batch with 10ms pauses; `--full-throttle` disables those limits.
-- Sampling strategy: `--sample-size` alone activates sampled mode, and the provided value is used as the exact threshold for each database.
-- Output strategy: Markdown by default, JSON optional, both carrying report-level sampling and throttle metadata in American English.
-
-## Phase 1: Design Outcome
-
-- Data model covers request validation, dependency capability checks, throttle policy, per-database snapshots, and report-level metadata.
-- CLI contract defines arguments, exit codes, validation order, and exact report shapes for Markdown and JSON.
-- Quickstart covers fixture lifecycle, exact and sampled execution, full-throttle behavior, and explicit failure-path validation.
-- Agent context must be refreshed after artifact generation so repository guidance reflects the new whitelist and fixed speed-limited semantics.
+**Structure Decision**: Use a small CLI-oriented layout instead of a generic `src/` tree. The single production entrypoint lives in `scripts/`, local Redis fixture lifecycle scripts live in `dev/`, and all validation assets live under `tests/`. This matches the feature requirement that all production runtime logic stay in one executable script while still isolating fixture setup and integration coverage from the runtime surface.
 
 ## Complexity Tracking
 
-No constitution violations or justified complexity exceptions were identified.
+> **Fill ONLY if Constitution Check has violations that must be justified**
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| None | N/A | N/A |

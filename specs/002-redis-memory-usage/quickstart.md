@@ -22,6 +22,7 @@ Expected outcome:
 - The whitelisted helper tools are installed and discoverable in `PATH`.
 - Docker is available to run the deterministic Redis fixture.
 - The production runtime remains the single script `./scripts/redis-memory-report.sh`.
+- Any Redis-dependent test runs against an isolated Docker-backed Redis instance rather than a shared host Redis.
 
 ## 2. Start the local Redis fixture
 
@@ -32,7 +33,7 @@ Expected outcome:
 
 Expected outcome:
 
-- A pinned Redis container is running locally.
+- A pinned Redis container is running locally in an isolated and reproducible test environment.
 - Fixture data populates known logical database indexes with deterministic values.
 
 ## 3. Generate a Markdown report to stdout
@@ -100,39 +101,70 @@ Expected outcome:
 - The report metadata states `Throttle Mode: full throttled`.
 - Collection runs without the 100-item speed-limited cap or the 10ms inter-batch sleep.
 
-## 7. Validate failure on missing tools or old `redis-cli`
+## 7. Validate partial output for an unmeasurable visible database
+
+```bash
+./tests/integration/markdown_report_test.sh
+```
+
+Expected outcome:
+
+- The test covers the path where a database is visible during discovery but becomes unmeasurable before memory collection completes.
+- The generated report remains partial rather than failing the whole command.
+- The affected database is marked as unavailable with a reason.
+
+## 8. Validate failure on missing tools, old `redis-cli`, or invalid Redis access
 
 ```bash
 PATH=/tmp ./scripts/redis-memory-report.sh --host 127.0.0.1 --port 6380
 ./tests/integration/redis_cli_version_test.sh
+./tests/integration/redis_connection_failure_test.sh
 ```
 
 Expected outcome:
 
 - The first command fails before collection and names the first missing required tool.
 - The version test verifies that an old `redis-cli` produces the expected upgrade message and exit code.
+- The connection-failure test verifies that an unreachable Redis instance or invalid authentication stops report generation, surfaces a clear operator-facing error, and returns exit code `4`.
 
-## 8. Run the deterministic integration checks
+## 9. Validate one-shot exit behavior
+
+```bash
+./tests/integration/one_shot_exit_test.sh
+```
+
+Expected outcome:
+
+- The test verifies that the command writes the requested output and terminates immediately.
+- The command does not remain in watch mode, polling mode, or any other long-running state.
+
+## 10. Run the deterministic integration checks
 
 ```bash
 ./tests/integration/markdown_report_test.sh
 ./tests/integration/json_report_test.sh
 ./tests/integration/sampled_report_test.sh
 ./tests/integration/full_throttle_test.sh
+./tests/integration/low_usage_report_test.sh
 ./tests/integration/missing_tool_test.sh
 ./tests/integration/redis_cli_version_test.sh
+./tests/integration/redis_connection_failure_test.sh
 ./tests/integration/invalid_db_selector_test.sh
+./tests/integration/file_output_test.sh
+./tests/integration/one_shot_exit_test.sh
 ```
 
 Expected outcome:
 
-- Tests start from the pinned fixture instance and compare generated output against expected snapshot files.
+- Tests start from the pinned isolated fixture instance and compare generated output against expected snapshot files.
 - Markdown and JSON outputs match the known expected results for the seeded databases.
 - `Speed limited` mode is the default unless `--full-throttle` is supplied.
 - Missing-tool and old-version checks fail before collection with the expected messages.
+- Redis connection and authentication failures stop report generation with the expected message and exit code `4`.
 - Invalid database selectors fail with the expected validation error.
+- The command exits after producing the requested output for each invocation.
 
-## 9. Tear down the local fixture
+## 11. Tear down the local fixture
 
 ```bash
 ./dev/redis-fixture-down.sh

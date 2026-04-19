@@ -70,3 +70,41 @@
 
 - [ ] CHK019 Are assumptions about `bash`, `redis-cli`, and host-provided utilities documented tightly enough to be portable across supported Linux distributions? [Assumption, Spec §FR-020]
 - [ ] CHK020 Is Docker clearly constrained to development validation and intentionally excluded from production runtime requirements? [Consistency, Spec §FR-020, Assumption]
+
+## Requirement Completeness
+
+- [ ] CHK021 Are requirements complete for the case where a database is visible during discovery but all of its keys disappear before any successful memory measurement occurs? [Completeness, Spec §FR-007a]
+- [ ] CHK022 Are requirements defined for what happens when every initially visible database becomes unavailable, leaving a report with no successful measurements? [Gap, Spec §FR-007, Spec §FR-007a]
+- [ ] CHK023 Are requirements complete for output-write failures such as unwritable file paths after collection has already completed? [Gap, Spec §FR-009, Spec §FR-023]
+- [ ] CHK024 Are requirements defined for sampled collection when `--sample-size` exceeds the number of keys visible in a selected database? [Gap, Spec §FR-010a]
+
+## Requirement Clarity
+
+- [ ] CHK025 Is the unavailable-database outcome specified clearly enough to distinguish `unavailable`, `partial`, and successful measured rows in both report formats? [Clarity, Spec §FR-007, Spec §FR-007a]
+- [ ] CHK026 Is the one-shot execution requirement precise enough to define whether partial-report runs should exit successfully or with a distinct non-zero status? [Ambiguity, Spec §FR-007a, Spec §FR-023]
+- [ ] CHK027 Are `batch` and `block` now normalized clearly enough across the specification to prevent two different throttle interpretations from reappearing later? [Clarity, Spec §FR-012a, Spec §FR-013]
+- [ ] CHK028 Is the meaning of `reason` for an unavailable database constrained enough to keep operator-facing output reviewable and consistent? [Ambiguity, Spec §FR-007, Spec §FR-007a]
+
+## Requirement Consistency
+
+- [ ] CHK029 Do the new partial-report requirements stay consistent with the report-format requirements, which currently specify table headers but not explicit unavailable-result representation? [Consistency, Spec §FR-007, Spec §FR-007a, Spec §FR-016]
+- [ ] CHK030 Do the one-shot execution requirements remain consistent across specification, plan, contract, and quickstart expectations? [Consistency, Spec §FR-023]
+- [ ] CHK031 Do the currently planned validation assets stay consistent across plan, quickstart, and tasks, especially for fixtures and the `low_usage_report_test.sh` and `file_output_test.sh` scenarios? [Consistency, Spec §FR-022]
+
+## Acceptance Criteria Quality
+
+- [ ] CHK032 Can SC-013 be objectively verified from the current wording without defining how an unavailable database must appear in Markdown and JSON outputs? [Measurability, Spec §SC-013]
+- [ ] CHK033 Can SC-002 be checked objectively when a visible database becomes unavailable, or does the spec need a stricter definition of what qualifies as `unavailable` versus omitted? [Measurability, Spec §SC-002, Spec §FR-007a]
+
+## Scenario Coverage
+
+- [ ] CHK034 Are requirements defined for ranking behavior when the highest-usage or lowest-usage candidate is one of the unavailable databases in a partial report? [Coverage, Spec §FR-004, Spec §FR-007a]
+- [ ] CHK035 Are requirements defined for the case where selected databases include both measured and unavailable results in the same execution? [Coverage, Spec §FR-006a, Spec §FR-007a]
+
+## Non-Functional Requirements
+
+- [ ] CHK036 Are exit-behavior requirements complete enough to prevent accidental long-running or watch-mode behavior from being introduced later? [Non-Functional, Spec §FR-023]
+
+## Ambiguities & Conflicts
+
+- [ ] CHK037 Is there any remaining conflict between the requirement to omit a `Status` column and the need to represent unavailable databases explicitly in Markdown output? [Conflict, Spec §FR-007a, Spec §FR-016]
