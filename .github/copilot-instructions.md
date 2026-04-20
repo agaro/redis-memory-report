@@ -1,6 +1,6 @@
 # teste Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-19
+Auto-generated from all feature plans. Last updated: 2026-04-20
 
 ## Active Technologies
 - Target Redis instance under inspection; repository fixture files for deterministic seeds and expected outputs (002-redis-memory-usage)
@@ -29,8 +29,8 @@ Bash 5.x on Linux: Follow standard conventions
 
 ## Recent Changes
 - 002-redis-memory-usage: Added Bash 5.x on Linux + Production runtime limited to `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`; local deterministic tests use Docker with pinned `redis:7.2.5-alpine`
-- 002-redis-memory-usage: Added Bash 5.x on Linux + `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, `tail`
-- 002-redis-memory-usage: Added Bash 5.x on Linux + `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, `tail`
+- 002-redis-memory-usage: Added Bash 5.x on Linux + Production runtime limited to `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`; local deterministic tests use Docker with pinned `redis:7.2.5-alpine`
+- 002-redis-memory-usage: Added Bash 5.x on Linux + Production runtime limited to `bash`, `redis-cli >= 4.0.0`, `sed`, `mktemp`, `sort`, `timeout`, `cut`, and `tail`; local deterministic tests use Docker with pinned `redis:7.2.5-alpine`
 
 
 <!-- MANUAL ADDITIONS START -->

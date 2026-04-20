@@ -65,3 +65,39 @@
 - Decision: After the report has been written to stdout or to the selected output file, terminate the process immediately without any watch mode, daemon mode, or long-running session behavior.
 - Rationale: The specification now states that the program is not a continuous process and must behave as a one-shot command.
 - Alternatives considered: Adding continuous execution or polling behavior was rejected because it conflicts with the clarified lifecycle. Leaving lifecycle behavior implicit was rejected because reviewers need an explicit operational model.
+
+## Decision 12: Expose connection timeout as `--timeout <seconds>` with a default of 30 seconds
+
+- Decision: Accept an optional `--timeout <seconds>` argument where the value is an integer number of seconds, and use `30` seconds when the option is omitted.
+- Rationale: The specification now requires a concrete operator-facing timeout option and no longer leaves timeout exposure as an implementation detail.
+- Alternatives considered: Duration strings such as `30s` were rejected because the final clarification chose integer seconds. Using a differently named option was rejected because it would diverge from the clarified interface.
+
+## Decision 13: Treat output-write failure as a dedicated failure category with exit code 5
+
+- Decision: If the report cannot be delivered to the selected output destination, fail the request with a dedicated output-write failure result and return exit code `5`.
+- Rationale: The specification now distinguishes report-delivery failure from argument validation, dependency failure, and Redis-side execution failure.
+- Alternatives considered: Reusing exit code `2` was rejected because output-write failure is not an argument error. Reusing exit code `4` was rejected because it would blur Redis-side failures with output-delivery failures.
+
+## Decision 14: Keep report metadata minimal in the specification but complete in both outputs
+
+- Decision: Require both Markdown and JSON outputs to include the measurement timestamp, instance label when provided, analysis mode, sample indicator, sample size, throttle mode, and `databases inspected`, while leaving exact serialization structure to the contract.
+- Rationale: The specification now defines the minimum validation surface for report metadata without requiring a full duplicate of the contract.
+- Alternatives considered: Keeping these fields only in the CLI contract was rejected because it weakened traceability from spec to tests. Copying the entire contract into the spec was rejected because it would create unnecessary duplication.
+
+## Decision 15: Replace `--format` with mutually exclusive `--markdown` and `--json` flags
+
+- Decision: Expose explicit format selection through `--markdown` and `--json`, default to Markdown when neither is provided, and reject the request as invalid when both are present in the same invocation.
+- Rationale: The specification now fixes operator-facing format selection and requires a deterministic validation outcome when the two format flags conflict.
+- Alternatives considered: Keeping a single `--format markdown|json` option was rejected because it no longer matches the clarified CLI. Allowing one flag to silently override the other was rejected because it hides operator mistakes and weakens validation.
+
+## Decision 16: Validate password-source precedence explicitly through integration coverage
+
+- Decision: Resolve the Redis password first from the environment variable named by `--password-env` and only fall back to `REDISCLI_AUTH` when the named variable is absent or empty, with a dedicated integration test for precedence and fallback.
+- Rationale: Password resolution is now a required operator-visible rule rather than an implementation detail, and it needs direct regression coverage.
+- Alternatives considered: Using only `REDISCLI_AUTH` was rejected because it removes the requested operator control. Accepting ambiguous precedence was rejected because it would make credential behavior unpredictable.
+
+## Decision 17: Validate all positive selector forms and the alias in dedicated tests
+
+- Decision: Add dedicated positive-path integration coverage for selector acceptance as a single index, an inclusive range, a non-contiguous comma-separated set, and the `--db-range` alias, instead of testing only invalid selectors.
+- Rationale: The specification now requires acceptance coverage for valid selectors in addition to rejection coverage for invalid selectors.
+- Alternatives considered: Relying only on invalid-selector tests was rejected because it would not prove the supported selector forms actually work. Folding all positive selector cases into a generic report test was rejected because it would obscure which selector form regressed.

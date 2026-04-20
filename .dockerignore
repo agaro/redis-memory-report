@@ -1,0 +1,11 @@
+.git/
+.gitignore
+.dockerignore
+specs/
+.specify/
+.vscode/
+node_modules/
+coverage/
+*.log
+*.log.*
+.env*

@@ -42,7 +42,8 @@ Expected outcome:
 ./scripts/redis-memory-report.sh \
   --host 127.0.0.1 \
   --port 6380 \
-  --format markdown
+  --timeout 30 \
+  --markdown
 ```
 
 Expected outcome:
@@ -51,6 +52,7 @@ Expected outcome:
 - The script validates the full runtime tool whitelist before collection.
 - The report is printed as a Markdown table in American English with `DB Index`, `Keys`, `bytes`, and `Memory (HU)`.
 - The metadata header shows `Sample: no`, `Sample Size: -`, `Batch Size: 100`, `Batch Sleep MS: 10`, the actually inspected databases, and that throttle mode is `speed limited` by default.
+- The explicit timeout value is accepted as an integer number of seconds through `--timeout`.
 
 ## 4. Generate a JSON report into a file
 
@@ -59,14 +61,15 @@ Expected outcome:
   --instance-label redis-dev \
   --host 127.0.0.1 \
   --port 6380 \
-  --format json \
+  --timeout 45 \
+  --json \
   --output /tmp/redis-report.json
 ```
 
 Expected outcome:
 
 - The JSON file is written to `/tmp/redis-report.json`.
-- The payload contains the same per-database information shown in Markdown mode.
+- The payload contains the same per-database information shown in Markdown mode, including analysis mode, sample metadata, throttle mode, and `databasesInspected`.
 
 ## 5. Generate a sampled report for selected databases
 
@@ -77,7 +80,7 @@ Expected outcome:
   --port 6380 \
   --db 0,2 \
   --sample-size 50 \
-  --format markdown
+  --markdown
 ```
 
 Expected outcome:
@@ -93,7 +96,7 @@ Expected outcome:
   --host 127.0.0.1 \
   --port 6380 \
   --full-throttle \
-  --format markdown
+  --markdown
 ```
 
 Expected outcome:
@@ -127,7 +130,32 @@ Expected outcome:
 - The version test verifies that an old `redis-cli` produces the expected upgrade message and exit code.
 - The connection-failure test verifies that an unreachable Redis instance or invalid authentication stops report generation, surfaces a clear operator-facing error, and returns exit code `4`.
 
-## 9. Validate one-shot exit behavior
+## 9. Validate format defaults, selector acceptance, and password resolution
+
+```bash
+./tests/integration/format_options_test.sh
+./tests/integration/valid_db_selector_test.sh
+./tests/integration/password_resolution_test.sh
+```
+
+Expected outcome:
+
+- The format-options test verifies that Markdown is the default when neither `--markdown` nor `--json` is provided, that each explicit format flag selects the correct output, and that providing both flags fails as an invalid argument.
+- The valid-selector test verifies acceptance of a single index, an inclusive range, a non-contiguous set, and the `--db-range` alias.
+- The password-resolution test verifies that the environment variable named by `--password-env` takes precedence over `REDISCLI_AUTH` and that fallback works when the named variable is absent.
+
+## 10. Validate failure on unwritable output destination
+
+```bash
+./tests/integration/output_write_failure_test.sh
+```
+
+Expected outcome:
+
+- The test verifies that an unwritable output destination fails the request after report preparation.
+- The command surfaces a clear operator-facing output-write failure and returns exit code `5`.
+
+## 11. Validate one-shot exit behavior
 
 ```bash
 ./tests/integration/one_shot_exit_test.sh
@@ -138,7 +166,7 @@ Expected outcome:
 - The test verifies that the command writes the requested output and terminates immediately.
 - The command does not remain in watch mode, polling mode, or any other long-running state.
 
-## 10. Run the deterministic integration checks
+## 12. Run the deterministic integration checks
 
 ```bash
 ./tests/integration/markdown_report_test.sh
@@ -146,9 +174,13 @@ Expected outcome:
 ./tests/integration/sampled_report_test.sh
 ./tests/integration/full_throttle_test.sh
 ./tests/integration/low_usage_report_test.sh
+./tests/integration/format_options_test.sh
+./tests/integration/valid_db_selector_test.sh
+./tests/integration/password_resolution_test.sh
 ./tests/integration/missing_tool_test.sh
 ./tests/integration/redis_cli_version_test.sh
 ./tests/integration/redis_connection_failure_test.sh
+./tests/integration/output_write_failure_test.sh
 ./tests/integration/invalid_db_selector_test.sh
 ./tests/integration/file_output_test.sh
 ./tests/integration/one_shot_exit_test.sh
@@ -158,13 +190,16 @@ Expected outcome:
 
 - Tests start from the pinned isolated fixture instance and compare generated output against expected snapshot files.
 - Markdown and JSON outputs match the known expected results for the seeded databases.
+- Markdown is the default when no explicit format flag is provided, and conflicting format flags fail validation.
 - `Speed limited` mode is the default unless `--full-throttle` is supplied.
+- Valid selector forms and password-source precedence behave as specified.
 - Missing-tool and old-version checks fail before collection with the expected messages.
 - Redis connection and authentication failures stop report generation with the expected message and exit code `4`.
+- Output-write failures stop successful completion with the expected message and exit code `5`.
 - Invalid database selectors fail with the expected validation error.
 - The command exits after producing the requested output for each invocation.
 
-## 11. Tear down the local fixture
+## 13. Tear down the local fixture
 
 ```bash
 ./dev/redis-fixture-down.sh

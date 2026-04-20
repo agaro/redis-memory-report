@@ -9,6 +9,8 @@
   - `port`: Redis port number.
   - `user`: Optional ACL username.
   - `password_env`: Optional environment variable name containing the Redis password.
+  - `resolved_password_source`: Derived value: named environment variable from `--password-env`, `REDISCLI_AUTH`, or empty when neither is available.
+  - `timeout_seconds`: Optional integer connection timeout accepted through `--timeout`; defaults to `30`.
   - `analysis_mode`: Derived value: `full` by default or `sampled` when `sample_size` is provided.
   - `throttle_mode`: `speed limited` or `full throttled`.
   - `batch_size`: Derived value: `100` in `speed limited` mode; unrestricted in `full throttled` mode.
@@ -21,12 +23,16 @@
   - `runtime_script_path`: Fixed production runtime path: `scripts/redis-memory-report.sh`.
 - Validation rules:
   - `instance_label` is optional.
+  - `resolved_password_source` prefers the environment variable named by `password_env` over `REDISCLI_AUTH`.
   - `analysis_mode` is `sampled` only when `sample_size` is explicitly provided.
   - `throttle_mode` defaults to `speed limited`; `full throttled` is used only when `--full-throttle` is explicitly requested.
   - `batch_size=100` and `batch_sleep_ms=10` only when `throttle_mode=speed limited`.
   - `db_selector` may describe one database, a continuous range, or a comma-separated non-contiguous set.
   - `selected_db_indexes` must contain at least one visible database or the request fails.
   - `sample_size` must be a positive integer when provided.
+  - `timeout_seconds` must be a positive integer when provided.
+  - `output_format` defaults to `markdown` when neither explicit format flag is present.
+  - Requests that attempt to select both `markdown` and `json` are invalid.
   - `sample_size` is authoritative for sampled mode and is not replaced by a derived threshold.
   - `runtime_script_path` is the only production runtime entrypoint.
 
@@ -42,9 +48,25 @@
   - `missing_tools`: Ordered list of required tools not found in `PATH`.
   - `supported`: Boolean flag.
   - `error_message`: Populated when the binary is missing or too old.
+  - `supported_environment_baseline`: Fixed requirement `Linux + Bash 5.x + redis-cli >= 4.0.0`.
 - Validation rules:
   - `missing_tools` must be empty before any Redis collection starts.
   - `supported` must be true before any Redis collection starts.
+
+## OutputDeliveryResult
+
+- Purpose: Describes whether the generated report was delivered successfully.
+- Fields:
+  - `output_format`: `markdown` or `json`.
+  - `output_path`: Optional destination path; absent means stdout.
+  - `delivery_succeeded`: Boolean flag.
+  - `failure_category`: Empty on success; `output-write failure` when delivery fails.
+  - `exit_code`: `0` on success or `5` when the report cannot be written to the requested destination.
+  - `error_message`: Operator-facing explanation when delivery fails.
+- Validation rules:
+  - `exit_code=5` if and only if `delivery_succeeded=false` because the output destination could not be written.
+  - `failure_category` must be `output-write failure` when `delivery_succeeded=false`.
+  - `error_message` must be populated when `delivery_succeeded=false`.
 
 ## RuntimeDependencyProfile
 
@@ -92,6 +114,7 @@
   - `runtime_script_path`: Path of the single production script that generated the report.
   - `databases_inspected`: Ordered list of Redis database indexes that were actually analyzed.
   - `output_format`: `markdown` or `json`.
+  - `delivery_result`: `OutputDeliveryResult` for the execution.
   - `snapshots`: Ordered list of `DatabaseMemorySnapshot` entries.
   - `highest_db_index`: Database with the highest reported memory among included snapshots.
   - `lowest_db_index`: Database with the lowest reported memory among included snapshots.
@@ -103,6 +126,7 @@
   - `batch_size=100` and `batch_sleep_ms=10` if and only if `throttle_mode=speed limited`.
   - `runtime_script_path` must be `scripts/redis-memory-report.sh`.
   - `databases_inspected` must reflect the actual analyzed databases, not the raw selector string.
+  - `delivery_result.exit_code=0` only when report delivery succeeds.
   - `highest_db_index` and `lowest_db_index` are derived only from available numeric results.
   - `exit_behavior` must be `one-shot`.
 

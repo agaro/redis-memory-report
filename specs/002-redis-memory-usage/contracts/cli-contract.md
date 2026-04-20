@@ -19,10 +19,11 @@ All production runtime logic lives in the single executable script `./scripts/re
 ### Connection Options
 
 - `--instance-label <text>`: Optional human-readable identifier included in the report.
-- `--host <hostname>`: Optional, defaults to `127.0.0.1`.
+- `--host <hostname>`: Required Redis hostname or IP.
 - `--port <number>`: Optional, defaults to `6379`.
 - `--user <name>`: Optional Redis ACL user.
 - `--password-env <ENV_VAR>`: Optional environment variable name containing the Redis password.
+- `--timeout <seconds>`: Optional integer connection timeout in seconds. Defaults to `30`.
 
 ### Collection Options
 
@@ -33,7 +34,8 @@ All production runtime logic lives in the single executable script `./scripts/re
 
 ### Output Options
 
-- `--format markdown|json`: Optional, defaults to `markdown`.
+- `--markdown`: Optional explicit Markdown output selection.
+- `--json`: Optional explicit JSON output selection.
 - `--output <path>`: Optional destination file path. If omitted, the report is written to stdout.
 - `--help`: Prints usage and exits.
 
@@ -44,6 +46,7 @@ All production runtime logic lives in the single executable script `./scripts/re
 - If a required tool is missing, the script must fail before collection starts and name the missing tool in the emitted message.
 - If `redis-cli` is older than `4.0.0`, the script must fail before collection starts and tell the operator to upgrade `redis-cli`.
 - The script must not require non-whitelisted external runtime tools.
+- The script must treat Linux with Bash `5.x` and `redis-cli >= 4.0.0` as the supported operational environment baseline.
 - The script defaults to `speed limited` mode when `--full-throttle` is not provided.
 - `Speed limited` mode must process at most 100 items per batch and must wait 10ms between batches.
 - `Full throttled` mode removes the default 100-item batch-size cap and the 10ms wait between batches.
@@ -55,7 +58,11 @@ All production runtime logic lives in the single executable script `./scripts/re
 - If a visible database becomes unmeasurable during collection, the script must still emit the partial report, mark the affected database as unavailable, and include the reason.
 - Sampled execution must be marked clearly in both Markdown and JSON, including the report-level sample size.
 - Output text must use American English.
+- Markdown output is the default when neither `--markdown` nor `--json` is provided.
+- `--markdown` and `--json` are mutually exclusive; if both are provided, the command must fail with an invalid-argument result.
 - After writing the requested output to stdout or to the selected file path, the script exits.
+- If the script cannot connect to Redis or the provided authentication is invalid, the command must fail before report generation, clearly state whether the error is a connection failure or an authentication failure, and then exit.
+- If the script cannot write the prepared report to the requested output destination, the command must fail with a clear output-write failure and then exit.
 
 ## Exit Codes
 
@@ -63,6 +70,7 @@ All production runtime logic lives in the single executable script `./scripts/re
 - `2`: Invalid arguments or invalid database selector.
 - `3`: Any required runtime dependency is missing or `redis-cli` is below the minimum supported version.
 - `4`: Redis connection failure or authentication failure or command execution failure prevented report generation.
+- `5`: Report delivery failed because the requested output destination could not be written.
 
 ## Markdown Output Contract
 
@@ -100,6 +108,7 @@ Rules:
 - `Batch Sleep MS` appears in the report header as `10` in `speed limited` mode and `0` in `full throttled` mode.
 - When a database is unavailable, `bytes` is `-` and `Memory (HU)` contains `unavailable: <reason>`.
 - The table does not include a `Status`, `Sample`, or `Sample Size` column.
+- The report must still terminate unsuccessfully if the selected output destination cannot be written after rendering.
 
 ## JSON Output Contract
 
@@ -145,3 +154,4 @@ Rules:
 - Each entry in `databases` corresponds to one visible database included in the final scope.
 - Unavailable databases must still appear in `databases` with `available: false` and an `errorReason`.
 - Estimated results must use `sample: true` and include the configured `sampleSize`.
+- Output delivery failure must surface as exit code `5` rather than a successful JSON emission.

@@ -1,0 +1,44 @@
+{
+  "instanceLabel": "redis-dev",
+  "generatedAt": "<TIMESTAMP>",
+  "analysisMode": "full",
+  "sample": false,
+  "sampleSize": null,
+  "throttleMode": "speed limited",
+  "batchSize": 100,
+  "batchSleepMs": 10,
+  "runtimeScript": "scripts/redis-memory-report.sh",
+  "highestDbIndex": 0,
+  "lowestDbIndex": 3,
+  "databasesInspected": [0, 1, 2, 3],
+  "databases": [
+    {
+      "db": 0,
+      "keyCount": 600,
+      "available": true,
+      "memoryBytes": <BYTES>,
+      "memoryHuman": "<MEMORY_HU>"
+    },
+    {
+      "db": 1,
+      "keyCount": 120,
+      "available": true,
+      "memoryBytes": <BYTES>,
+      "memoryHuman": "<MEMORY_HU>"
+    },
+    {
+      "db": 2,
+      "keyCount": 5,
+      "available": true,
+      "memoryBytes": <BYTES>,
+      "memoryHuman": "<MEMORY_HU>"
+    },
+    {
+      "db": 3,
+      "keyCount": 1,
+      "available": true,
+      "memoryBytes": <BYTES>,
+      "memoryHuman": "<MEMORY_HU>"
+    }
+  ]
+}
