@@ -10,7 +10,7 @@ readonly DEFAULT_BATCH_SIZE="100"
 readonly DEFAULT_BATCH_SLEEP_MS="10"
 readonly RUNTIME_SCRIPT_PATH="scripts/redis-memory-report.sh"
 readonly REDIS_SCAN_COUNT_FULL="10000"
-readonly REQUIRED_TOOLS=(redis-cli sed mktemp sort timeout cut tail)
+readonly REQUIRED_TOOLS=(redis-cli mktemp sort timeout cut tail)
 
 REDIS_LAST_ERROR=""
 
